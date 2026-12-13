@@ -4,6 +4,7 @@ const { randomBytes, scrypt } = require('node:crypto');
 const { promisify } = require('node:util');
 const {sendOtp, verifyOtp, consumeSignupProof} = require('./functions/mailAuth.JS');
 const cors = require('cors');
+const { createUser, getUserByEmail } = require('./db/userQueries');
 const app= exrpess();
 const scryptAsync = promisify(scrypt);
 const users = new Map();
@@ -14,11 +15,13 @@ app.use(exrpess.json())
 app.use(cors({ origin: 'http://localhost:5173' }))
 
 app.post('/api/auth/send-code', async (req, res) => {
+console.log('SEND OTP ROUTE REACHED');
 
     try{
       await sendOtp(req.body.email);
       res.status(200).json({message: 'Verification code sent successfully.'});
     } catch (error) {
+     console.error('OTP email error:', error);
       if (error.appCode === 'OTP_REQUEST_COOLDOWN') {
         return res.status(429).json({
           message: `Please wait ${error.retryAfterSeconds} seconds before requesting another code.`,
@@ -75,27 +78,40 @@ app.post('/api/auth/signup', async (req, res) => {
     blockedSignupIps.set(ipAddress, Date.now() + SIGNUP_IP_BLOCK_MS);
     return res.status(403).json({ message: 'Invalid or expired signup proof. Signup from this IP is blocked for 15 minutes.' });
   }
-  if (users.has(email)) {
-    return res.status(409).json({ message: 'An account already exists for this email.' });
-  }
+const existingUser = await getUserByEmail(email);
 
+if (existingUser) {
+    return res.status(409).json({
+        message: 'An account already exists for this email.'
+    });
+}
   try {
     const salt = randomBytes(16);
     const passwordHash = await scryptAsync(password, salt, 64);
-    const user = {
-      username: username.trim(),
-      email,
-      passwordHash: `${salt.toString('hex')}:${passwordHash.toString('hex')}`,
-    };
 
-    // TODO: Add this user JSON to the database.  DO IT ONCE DATABASE IS CONNECTED
-    users.set(email, user);
+const user = {
+    username: username.trim(),
+    email,
+    passwordHash: `${salt.toString('hex')}:${passwordHash.toString('hex')}`,
+};
 
-    return res.status(201).json({
-      message: 'Account created in temporary server memory; database storage is not connected yet.',
-      user: { username: user.username, email: user.email },
-    });
+const savedUser = await createUser(
+    user.username,
+    user.email,
+    user.passwordHash
+);
+
+return res.status(201).json({
+    message: 'Account created successfully.',
+    user: {
+        id: savedUser.id,
+        username: savedUser.username,
+        email: savedUser.email
+    },
+});
+
   } catch (error) {
+
     console.error('Failed to create signup account:', error);
     return res.status(500).json({ message: 'Failed to create account.' });
   }
