@@ -5,12 +5,14 @@ const { promisify } = require('node:util');
 const {sendOtp, verifyOtp, consumeSignupProof} = require('./functions/mailAuth.JS');
 const cors = require('cors');
 const app= exrpess();
+const adminComplaints = require('./routes/adminComplaints');
 const scryptAsync = promisify(scrypt);
 const users = new Map();
 const blockedSignupIps = new Map();
 const SIGNUP_IP_BLOCK_MS = process.env.SIGNUP_IP_BLOCK_MS ? Number(process.env.SIGNUP_IP_BLOCK_MS) : 15 * 60 * 1000; // Default to 15 minutes if not set
 
 app.use(exrpess.json())
+app.use('/api/admin', adminComplaints);
 app.use(cors({ origin: 'http://localhost:5173' }))
 
 app.post('/api/auth/send-code', async (req, res) => {
