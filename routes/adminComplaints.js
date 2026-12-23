@@ -3,12 +3,12 @@ const express = require("express");
 const router = express.Router();
 const pool = require("../db/db");
 
-router.get("/complaints", async (req, res) => {
+router.post("/complaints", async (req, res) => {
     try {
         const adminEmail = "admin@gmail.com";
 
         const admin = await pool.query(
-            "SELECT district FROM admins WHERE email = $1",
+            "SELECT district_id FROM users WHERE email = $1 AND role = 'admin'",
             [adminEmail]
         );
 
@@ -18,11 +18,16 @@ router.get("/complaints", async (req, res) => {
             });
         }
 
-        const district = admin.rows[0].district;
+        const districtId = admin.rows[0].district_id;
+        if (districtId === null) {
+            return res.status(409).json({
+                message: "Admin is not assigned to a district"
+            });
+        }
 
         const complaints = await pool.query(
-            "SELECT * FROM complaints WHERE district = $1",
-            [district]
+            "SELECT * FROM complaints WHERE district_id = $1",
+            [districtId]
         );
 
         return res.status(200).json(complaints.rows);
